@@ -57,7 +57,7 @@ void UpdateParams(NavigateParams* params) {
 // in" setting. Pages, popups and window.open all carry a source
 // SiteInstance and are handled by the caller before this is consulted.
 std::optional<content::StoragePartitionConfig>
-GetNewTabDefaultStoragePartitionConfig(const NavigateParams& params) {
+GetNewTabTargetStoragePartitionConfig(const NavigateParams& params) {
   if (!params.browser ||
       (params.disposition != WindowOpenDisposition::NEW_FOREGROUND_TAB &&
        params.disposition != WindowOpenDisposition::NEW_BACKGROUND_TAB) ||
@@ -75,13 +75,13 @@ GetNewTabDefaultStoragePartitionConfig(const NavigateParams& params) {
 
   // For the temporary case a fresh container is minted here, so this must
   // only run once per tab: CreateTargetContents evaluates it once.
-  const auto new_tab_default = service->GetNewTabDefault();
+  const auto target = service->GetNewTabTarget();
   containers::ContainerSpecifier specifier;
-  if (new_tab_default->temporary_container) {
+  if (target && target->is_temporary_container()) {
     specifier = containers::ContainerId(
         service->CreateAndPersistTemporaryContainer()->id);
-  } else if (!new_tab_default->container_id.empty()) {
-    specifier = containers::ContainerId(new_tab_default->container_id);
+  } else if (target && target->is_container_id()) {
+    specifier = containers::ContainerId(target->get_container_id());
   }
   return containers::GetStoragePartitionConfigForContainerSpecifier(profile,
                                                                     specifier);
@@ -104,7 +104,7 @@ GetStoragePartitionConfigToInherit(const NavigateParams& params) {
             .GetStoragePartitionConfig());
   }
 
-  return GetNewTabDefaultStoragePartitionConfig(params);
+  return GetNewTabTargetStoragePartitionConfig(params);
 }
 #endif  // BUILDFLAG(ENABLE_CONTAINERS)
 
