@@ -130,6 +130,9 @@ class ScriptFactory {
     case .domainUserScript(let domainUserScript):
       resultingScript = try self.makeScript(for: domainUserScript)
 
+    case .shortsPause(let configuration):
+      resultingScript = try ShortsPauseScript.makeUserScript(configuration: configuration)
+
     case .contentCosmetic(let setup, let proceduralActions):
       let encoder = JSONEncoder()
       let data = try encoder.encode(setup)

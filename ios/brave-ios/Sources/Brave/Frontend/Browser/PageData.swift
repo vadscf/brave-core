@@ -114,6 +114,11 @@ import WebKit
       userScriptTypes.insert(.domainUserScript(domainUserScript))
     }
 
+    // Shorts Pause (YouTube only, see ShortsPause.swift)
+    if let shortsPause = ShortsPauseScript.configuration(for: mainFrameURL) {
+      userScriptTypes.insert(.shortsPause(shortsPause))
+    }
+
     let allEngineScriptTypes = await makeAllEngineScripts(
       isDeAmpEnabled: isDeAmpEnabled,
       isAdBlockEnabled: isAdBlockEnabled

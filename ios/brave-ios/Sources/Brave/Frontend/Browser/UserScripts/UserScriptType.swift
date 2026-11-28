@@ -58,6 +58,8 @@ enum UserScriptType: Hashable {
   case contentCosmetic(ContentCosmeticSetup, proceduralActions: Set<String>)
   /// Global Privacy Control (GPC) script
   case gpc(Bool)
+  /// Shorts Pause on YouTube (see ShortsPause.swift)
+  case shortsPause(ShortsPauseConfiguration)
 
   /// The order in which we want to inject the scripts
   var order: Int {
@@ -67,6 +69,7 @@ enum UserScriptType: Hashable {
     case .siteStateListener: return 3
     case .contentCosmetic: return 4
     case .gpc: return 5
+    case .shortsPause: return 5
     case .engineScript(let configuration): return 6 + configuration.order
     }
   }
@@ -83,6 +86,8 @@ extension UserScriptType: CustomDebugStringConvertible {
       return "farblingProtection(\(etld))"
     case .gpc(let isEnabled):
       return "gpc(\(isEnabled))"
+    case .shortsPause:
+      return "shortsPause"
     case .siteStateListener:
       return "siteStateListener"
     case .contentCosmetic:

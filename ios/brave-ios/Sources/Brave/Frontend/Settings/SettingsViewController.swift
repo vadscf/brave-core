@@ -534,6 +534,12 @@ class SettingsViewController: TableViewController {
       )
     }
 
+    section.rows.append(
+      ShortsPauseSettingsView.settingsRow { [unowned self] controller in
+        self.navigationController?.pushViewController(controller, animated: true)
+      }
+    )
+
     return section
   }
 
