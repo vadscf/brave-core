@@ -1,0 +1,18 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// Personal build signed with your own Apple Developer Program team.
+// Included at the end of Debug.xcconfig. Remove this file and the
+// #include to undo.
+
+// Your team ID (developer.apple.com > Account > Membership details).
+DEVELOPMENT_TEAM = 933LZKX3P3
+
+// Bundle IDs must be unique to your account. The app and its extensions
+// all derive theirs from BASE_BUNDLE_ID.
+FRAMEWORK_BASE_BUNDLE_ID = com.vadscf
+BASE_BUNDLE_ID = $(FRAMEWORK_BASE_BUNDLE_ID).brave
+
+// Name under the icon on the Home Screen.
+MOZ_BUNDLE_DISPLAY_NAME = Brave Pause
