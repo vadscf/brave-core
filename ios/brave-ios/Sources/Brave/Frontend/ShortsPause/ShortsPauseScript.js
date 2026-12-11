@@ -3,7 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 // Shorts Pause: shows a blocking countdown each time a new YouTube Short
-// starts. Injected by ShortsPause.swift on youtube.com pages only, into an
+// starts, and after every minute spent on the YouTube home page.
+// Injected by ShortsPause.swift on youtube.com pages only, into an
 // isolated content world, so YouTube's own scripts can't see or change it.
 // The config placeholder below is replaced with the user's settings as JSON.
 
@@ -20,35 +21,77 @@
   const ADD = Math.max(0, Math.floor(config.addSeconds) || 0)
   const EVERY = Math.max(1, Math.floor(config.everyShorts) || 1)
 
-  // Lives only as long as this page: a reload or a closed tab resets it.
-  // The one exception is the "YouTube home" button below, which carries the
-  // count over to the page it opens.
+  // The pause counts live only as long as this page: a reload or a closed tab
+  // resets them. The exceptions are the pages this script opens itself (the
+  // "YouTube home" button and the reload after a home pause), which carry the
+  // counts over.
   const CARRY_KEY = '__braveShortsPauseCarry'
-  let shortsSeen = 0
-  try {
-    const carried = parseInt(sessionStorage.getItem(CARRY_KEY), 10)
-    sessionStorage.removeItem(CARRY_KEY)
-    if (carried > 0) {
-      shortsSeen = carried
+  const HOME_CARRY_KEY = '__braveShortsPauseHomeCarry'
+
+  function takeCarried(key) {
+    try {
+      const carried = parseInt(sessionStorage.getItem(key), 10)
+      sessionStorage.removeItem(key)
+      return carried > 0 ? carried : 0
+    } catch (e) {
+      return 0
     }
-  } catch (e) {}
+  }
+
+  function carryCounts() {
+    try {
+      sessionStorage.setItem(CARRY_KEY, String(shortsSeen))
+      sessionStorage.setItem(HOME_CARRY_KEY, String(homePauses))
+    } catch (e) {}
+  }
+
+  let shortsSeen = takeCarried(CARRY_KEY)
   let lastShortId = null
 
+  // Home Pause: a pause after every HOME_LIMIT_MS on the home page, growing
+  // like the Shorts pause (10, 10, 11, 11, ... with the defaults). Tapping
+  // after the countdown reloads the page.
+  const HOME_LIMIT_MS = Math.max(1, Math.floor(config.homeLimitSeconds) || 60) * 1000
+  const HOME_START = Math.max(1, Math.floor(config.homeStartSeconds) || 10)
+  let homePauses = takeCarried(HOME_CARRY_KEY)
+  // Time on home, only while the page is visible. Kept when leaving home and
+  // coming back; reset when a home pause starts.
+  let homeMs = 0
+  let lastHomeCheck = Date.now()
+
   let isPausing = false
+  let pauseKind = 'shorts' // or 'home'
   let canContinue = false
   let endsAt = 0
   let tickTimer = null
   let host = null
+  let detailEl = null
   let messageEl = null
+  let homeButton = null
 
   function currentShortId() {
     const match = location.pathname.match(/^\/shorts\/([^/?#]+)/)
     return match ? match[1] : null
   }
 
-  // 5, 5, 6, 6, 7, 7, ... with the defaults.
-  function pauseSecondsFor(shortNumber) {
-    return START + Math.floor((shortNumber - 1) / EVERY) * ADD
+  function isOnHome() {
+    return location.pathname === '/'
+  }
+
+  // Length of the n-th pause (1-based), e.g. 5, 5, 6, 6, 7, 7, ... for Shorts
+  // with the defaults. Same formula as ShortsPauseConfiguration.
+  function pauseSecondsFor(start, number) {
+    return start + Math.floor((number - 1) / EVERY) * ADD
+  }
+
+  function homeLimitText() {
+    const minutes = HOME_LIMIT_MS / 60000
+    if (minutes === 1) {
+      return '1 minute on YouTube home.'
+    }
+    return Number.isInteger(minutes)
+      ? minutes + ' minutes on YouTube home.'
+      : HOME_LIMIT_MS / 1000 + ' seconds on YouTube home.'
   }
 
   function pauseAllVideos() {
@@ -105,9 +148,7 @@
 
   // Leave Shorts for YouTube's home page. Works during the countdown too.
   function goHome() {
-    try {
-      sessionStorage.setItem(CARRY_KEY, String(shortsSeen))
-    } catch (e) {}
+    carryCounts()
     clearInterval(tickTimer)
     tickTimer = null
     messageEl.textContent = 'Going to YouTube home…'
@@ -152,6 +193,15 @@
       'letter-spacing': '0.5px',
     })
 
+    // Only used by the home pause.
+    detailEl = document.createElement('div')
+    setStyles(detailEl, {
+      'font-size': '17px',
+      'font-weight': '400',
+      'opacity': '0.7',
+      'padding': '0 24px',
+    })
+
     messageEl = document.createElement('div')
     messageEl.setAttribute('aria-live', 'polite')
     setStyles(messageEl, {
@@ -161,7 +211,7 @@
       'padding': '0 24px',
     })
 
-    const homeButton = document.createElement('button')
+    homeButton = document.createElement('button')
     homeButton.type = 'button'
     homeButton.textContent = 'Back to YouTube home'
     homeButton.setAttribute('data-shorts-pause-home', '')
@@ -180,7 +230,7 @@
       '-webkit-tap-highlight-color': 'transparent',
     })
 
-    host.append(title, messageEl, homeButton)
+    host.append(title, detailEl, messageEl, homeButton)
 
     const opts = { capture: true, passive: false }
     for (const type of [
@@ -216,12 +266,13 @@
   // ---- Pause lifecycle ------------------------------------------------
 
   function render() {
+    const isHome = pauseKind === 'home'
     if (canContinue) {
-      messageEl.textContent = 'Tap to keep watching'
+      messageEl.textContent = isHome ? 'Tap to keep browsing' : 'Tap to keep watching'
       return
     }
     const left = Math.max(1, Math.ceil((endsAt - Date.now()) / 1000))
-    messageEl.textContent = 'Next Short in ' + left
+    messageEl.textContent = (isHome ? 'Back in ' : 'Next Short in ') + left
   }
 
   function tick() {
@@ -233,22 +284,51 @@
     render()
   }
 
-  function startPause() {
-    shortsSeen += 1
+  // kind: 'shorts' (a new Short started) or 'home' (time limit on home).
+  function startPause(kind) {
+    const isHome = kind === 'home'
+    pauseKind = kind
     isPausing = true
     canContinue = false
-    endsAt = Date.now() + pauseSecondsFor(shortsSeen) * 1000
+    let seconds
+    if (isHome) {
+      homePauses += 1
+      seconds = pauseSecondsFor(HOME_START, homePauses)
+    } else {
+      shortsSeen += 1
+      seconds = pauseSecondsFor(START, shortsSeen)
+    }
+    endsAt = Date.now() + seconds * 1000
 
     if (!host) {
       buildOverlay()
     }
+    detailEl.textContent = isHome ? homeLimitText() : ''
+    detailEl.style.setProperty('display', isHome ? 'block' : 'none', 'important')
+    // Already on home: no "Back to YouTube home" button.
+    homeButton.style.setProperty('display', isHome ? 'none' : 'inline-block', 'important')
     attachOverlay()
     pauseAllVideos()
     render()
     tickTimer = setInterval(tick, 200)
   }
 
+  // After a home pause: reload the page for a fresh feed. The overlay stays
+  // up until the new page replaces it, and the counts carry over.
+  function reloadAfterHomePause() {
+    carryCounts()
+    clearInterval(tickTimer)
+    tickTimer = null
+    canContinue = false
+    messageEl.textContent = 'Reloading…'
+    location.reload()
+  }
+
   function finishPause() {
+    if (pauseKind === 'home') {
+      reloadAfterHomePause()
+      return
+    }
     // Play first, while we're still inside the tap handler.
     const video = videoOnScreen()
     if (video) {
@@ -272,6 +352,8 @@
     // If the URL moved on during the pause, that Short already got its
     // pause: don't start another one for it.
     lastShortId = currentShortId()
+    // Don't count the pause itself as home time.
+    lastHomeCheck = Date.now()
   }
 
   // ---- Detecting a new Short ------------------------------------------
@@ -290,7 +372,27 @@
       return
     }
     lastShortId = id
-    startPause()
+    startPause('shorts')
+  }
+
+  // ---- Time on the home page ------------------------------------------
+
+  function checkHome() {
+    const now = Date.now()
+    const elapsed = now - lastHomeCheck
+    lastHomeCheck = now
+    if (isPausing || !isOnHome() || document.visibilityState !== 'visible') {
+      return
+    }
+    // Timers stop while the app is in the background; a big gap means time
+    // we weren't really looking, so don't count it.
+    if (elapsed > 0 && elapsed <= 2000) {
+      homeMs += elapsed
+    }
+    if (homeMs >= HOME_LIMIT_MS) {
+      homeMs = 0
+      startPause('home')
+    }
   }
 
   // While pausing, stop anything that tries to play. Media events don't
@@ -334,4 +436,7 @@
   // Backup: our isolated world can't wrap history.pushState, so poll too.
   setInterval(check, 150)
   check()
+
+  setInterval(checkHome, 500)
+  document.addEventListener('visibilitychange', checkHome, true)
 })()

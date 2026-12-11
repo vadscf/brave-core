@@ -19,8 +19,8 @@ struct ShortsPauseSettingsView: View {
         Toggle("Shorts Pause", isOn: $isEnabled.value)
       } footer: {
         Text(
-          "Shows a countdown before each new YouTube Short. "
-            + "Changes apply the next time a YouTube page loads."
+          "Shows a countdown before each new YouTube Short, and after every "
+            + "minute on the YouTube home page. Changes apply the next time a YouTube page loads."
         )
       }
 
@@ -63,8 +63,10 @@ struct ShortsPauseSettingsView: View {
       everyShorts: everyShorts.value
     )
     let seconds = (1...6).map { "\(configuration.pauseSeconds(forShortNumber: $0))" }
-    return "Pauses: \(seconds.joined(separator: ", ")), … seconds. "
-      + "The count starts again when you reload or close the tab."
+    let homeSeconds = (1...6).map { "\(configuration.homePauseSeconds(forPauseNumber: $0))" }
+    return "Shorts pauses: \(seconds.joined(separator: ", ")), … seconds.\n"
+      + "Home pauses: \(homeSeconds.joined(separator: ", ")), … seconds.\n"
+      + "The counts start again when you reload or close the tab."
   }
 }
 
